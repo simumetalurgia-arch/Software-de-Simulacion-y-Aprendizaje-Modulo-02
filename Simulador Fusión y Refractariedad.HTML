@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SimuMetalurgia © | Software de Simulación y Aprendizaje: Módulo de Fusión y Ebullición</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <style>
+        :root {
+            --primary: #003366; --secondary: #0f172a; --accent: #dc2626; 
+            --bg: #f8fafc; --surface: #ffffff; --text: #1e293b; --border: #e2e8f0;
+        }
+
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; margin: 0; background-color: var(--bg); color: var(--text); overflow-x: hidden; display: flex; flex-direction: column; min-height: 100vh; }
+
+        /* NAVEGACIÓN PERSISTENTE LIMPIA */
+        nav {
+            background: var(--secondary); color: white; padding: 15px 20px;
+            position: sticky; top: 0; z-index: 1000; box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+            display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap;
+        }
+        nav button {
+            background: transparent; border: none;
+            color: #cbd5e1; padding: 10px 20px; border-radius: 6px; cursor: pointer;
+            font-weight: 700; transition: 0.3s; font-size: 0.9em; text-transform: uppercase;
+        }
+        nav button:hover { color: white; background: rgba(255,255,255,0.1); }
+        nav button.active-nav { background: var(--primary); color: white; box-shadow: 0 4px 10px rgba(0, 51, 102, 0.3); }
+
+        /* SECCIONES */
+        section { display: none; padding: 40px 20px; max-width: 1200px; margin: 0 auto; animation: fadeIn 0.4s ease-out; flex-grow: 1; width: 100%; }
+        section.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* PRESENTACIÓN */
+        #presentacion { text-align: center; padding-top: 80px; }
+        .hero-card { background: var(--surface); padding: 60px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); border-top: 5px solid var(--accent); }
+        .btn-large {
+            display: inline-block; padding: 14px 35px; margin: 8px;
+            background: var(--primary); color: white; border: none;
+            border-radius: 8px; font-size: 1.05em; font-weight: 800;
+            cursor: pointer; transition: 0.2s; text-transform: uppercase;
+            box-shadow: 0 4px 12px rgba(0, 51, 102, 0.2);
+        }
+        .btn-large:hover { transform: translateY(-2px); background: #002244; box-shadow: 0 6px 15px rgba(0, 51, 102, 0.3); }
+
+        /* SIMULADOR UI */
+        .sim-container { display: grid; grid-template-columns: 400px 1fr; gap: 30px; align-items: start; }
+        .controls { background: var(--surface); padding: 30px; border-radius: 16px; box-shadow: 0 4px 25px rgba(0,0,0,0.04); }
+        .vis-card { background: var(--surface); border-radius: 16px; padding: 25px; text-align: center; position: relative; overflow: hidden; box-shadow: 0 4px 25px rgba(0,0,0,0.04); }
+        
+        .input-group { margin-bottom: 25px; }
+        label { display: block; font-weight: 800; font-size: 0.75em; text-transform: uppercase; color: #64748b; margin-bottom: 8px; letter-spacing: 0.5px; }
+        select { width: 100%; padding: 12px 16px; border: 1px solid var(--border); border-radius: 8px; font-size: 1em; font-weight: 700; color: var(--primary); background: #f8fafc; outline: none; transition: 0.2s; }
+        select:focus { border-color: var(--primary); background: white; box-shadow: 0 0 0 3px rgba(0,51,102,0.05); }
+        
+        /* SLIDER DE TEMPERATURA */
+        .slider-container { background: #f1f5f9; padding: 20px; border-radius: 12px; text-align: center; border: 1px solid #e2e8f0; margin-top: 30px;}
+        .temp-display { font-size: 2.8em; font-weight: 900; color: var(--accent); margin: 10px 0; font-family: 'Courier New', monospace; text-shadow: 0 0 10px rgba(220,38,38,0.2);}
+        input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 24px; width: 24px; border-radius: 50%; background: var(--accent); cursor: pointer; margin-top: -10px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 6px; cursor: pointer; background: linear-gradient(90deg, #3b82f6 0%, #eab308 50%, #dc2626 100%); border-radius: 3px; }
+
+        /* ESTADOS TERMODINÁMICOS */
+        .phase-badge { display: inline-block; padding: 8px 18px; border-radius: 20px; font-weight: 900; font-size: 0.85em; text-transform: uppercase; letter-spacing: 1px; color: white; transition: 0.3s; margin-top: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.1);}
+        .phase-solid { background: #3b82f6; }
+        .phase-transition { background: #eab308; color: #1e293b; box-shadow: 0 0 15px rgba(234, 179, 8, 0.6); animation: pulse 1.5s infinite; }
+        .phase-liquid { background: #ea580c; box-shadow: 0 0 20px rgba(234, 88, 12, 0.6); }
+        .phase-gas { background: #cbd5e1; color: #0f172a; box-shadow: 0 0 25px rgba(255, 255, 255, 0.8); animation: pulse 0.8s infinite; }
+
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+
+        /* VISOR 3D MEJORADO */
+        #crucible3d-container { width: 100%; height: 450px; border-radius: 8px; overflow: hidden; background: #030712; cursor: grab; border: 2px solid #1e293b; position: relative; }
+        #crucible3d-container:active { cursor: grabbing; }
+        .overlay-temp { position: absolute; top: 15px; left: 15px; background: rgba(0,0,0,0.8); color: #fff; padding: 8px 15px; border-radius: 6px; font-family: monospace; font-weight: bold; font-size: 1.2em; border: 1px solid #475569; pointer-events: none; z-index: 10;}
+        .interactive-hint { position: absolute; bottom: 15px; left: 0; width: 100%; text-align: center; color: rgba(255,255,255,0.6); font-size: 0.8em; font-weight: bold; pointer-events: none; letter-spacing: 1px;}
+
+        /* TEORÍA, MANUAL Y ACORDEONES */
+        .theory-content { background: var(--surface); padding: 50px; border-radius: 16px; line-height: 1.8; box-shadow: 0 4px 25px rgba(0,0,0,0.04); }
+        .theory-content h1 { color: var(--primary); margin-top: 0; font-size: 2em; }
+        
+        .theory-tabs { display: flex; gap: 15px; border-bottom: 3px solid var(--border); padding-bottom: 15px; margin-bottom: 35px; }
+        .th-tab { background: transparent; border: none; font-size: 1.2em; font-weight: 800; color: #94a3b8; cursor: pointer; padding: 10px 25px; transition: 0.3s; text-transform: uppercase; border-radius: 8px; letter-spacing: 0.5px; }
+        .th-tab:hover { color: var(--primary); background: #f1f5f9; }
+        .th-tab.active-th { color: white; background: var(--primary); box-shadow: 0 4px 12px rgba(0, 51, 102, 0.2); }
+        
+        .th-content { display: none; animation: fadeIn 0.4s ease-out; }
+        .th-content.active-content { display: block; }
+
+        .acc-btn {
+            width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--border); padding: 18px 25px;
+            font-size: 1.1em; font-weight: 800; color: var(--primary); cursor: pointer; border-radius: 12px; margin-top: 15px;
+            display: flex; justify-content: space-between; align-items: center; transition: 0.3s; box-shadow: 0 4px 10px rgba(0,0,0,0.02);
+        }
+        .acc-btn:hover { border-color: var(--primary); transform: translateY(-2px); box-shadow: 0 6px 15px rgba(0,0,0,0.05); }
+        .acc-btn.active-acc { background: var(--primary); color: white; border-bottom-left-radius: 0; border-bottom-right-radius: 0; transform: none; }
+        .acc-btn .icon { font-size: 1.5em; line-height: 1; transition: 0.3s; }
+        .acc-btn.active-acc .icon { transform: rotate(45deg); }
+        
+        .acc-content {
+            display: none; padding: 30px; background: #ffffff; border: 1px solid var(--border); border-top: none;
+            border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; animation: fadeIn 0.3s ease-in-out;
+        }
+        .acc-content.active-acc-content { display: block; }
+
+        /* ESTILOS PARA LAS TABLAS Y ANIMACIONES JS GENERADAS EN TEORÍA */
+        .js-diagram-box { background: #f8fafc; border-left: 5px solid var(--accent); padding: 25px; margin: 25px 0; border-radius: 0 12px 12px 0; box-shadow: 0 4px 15px rgba(0,0,0,0.03); }
+        .js-datatable { border-collapse: collapse; width: 100%; margin: 15px 0; font-size: 0.95em; overflow: hidden; border-radius: 8px; }
+        .js-datatable th { background-color: var(--primary); color: white; padding: 14px; text-align: center; border: 1px solid #002244; font-weight: bold; }
+        .js-datatable td { background-color: #ffffff; color: var(--text); padding: 12px; border: 1px solid var(--border); text-align: center; }
+        .js-datatable tr:nth-child(even) td { background-color: #f1f5f9; }
+        .js-caption { font-size: 0.85em; color: #475569; margin-top: 15px; font-style: italic; line-height: 1.5; padding-left: 10px; border-left: 3px solid var(--primary); }
+        .anim-canvas { background: #0f172a; border-radius: 8px; width: 100%; max-width: 800px; height: 350px; display: block; margin: 15px auto; box-shadow: 0 6px 20px rgba(0,0,0,0.1); border: 2px solid #1e293b; }
+
+        /* IMÁGENES Y PIES DE FOTO */
+        .img-container { margin: 25px 0; text-align: center; }
+        .img-container img { width: 100%; max-width: 800px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.15); border: 1px solid var(--border); }
+        .img-caption { font-size: 0.9em; color: #475569; text-align: justify; margin-top: 15px; line-height: 1.6; font-style: italic; border-left: 4px solid var(--accent); padding-left: 15px; background: #f8fafc; padding: 15px; border-radius: 0 8px 8px 0; }
+        .bib-ref { font-weight: bold; color: var(--primary); display: block; margin-top: 15px; font-size: 0.95em; }
+
+        .manual-step { display: flex; align-items: flex-start; gap: 20px; margin-bottom: 30px; background: #f8fafc; padding: 25px; border-radius: 12px; border: 1px solid var(--border); }
+        .step-num { background: var(--primary); color: white; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 1.1em; flex-shrink: 0; }
+        .manual-step h3 { margin-top: 0; color: var(--primary); margin-bottom: 10px; }
+
+        /* PIE DE PÁGINA GLOBAL */
+        footer {
+            text-align: center; padding: 25px 20px; margin-top: 40px;
+            border-top: 1px solid var(--border); color: #64748b; font-size: 0.9em;
+            background: var(--bg); width: 100%;
+        }
+        footer span { color: var(--primary); font-weight: 800; }
+
+        /* TABLA DE PUNTOS CRÍTICOS UI */
+        .critical-points { display: flex; justify-content: space-around; margin-top: 30px; text-align: center; font-size: 0.85em; color: #64748b; background: #f8fafc; padding: 15px; border-radius: 8px; border: 1px dashed #cbd5e1; }
+        .cp-val { font-size: 1.6em; font-weight: 900; }
+    </style>
+</head>
+<body>
+
+    <nav>
+        <button id="nav-presentacion" onclick="showSection('presentacion')" class="active-nav">Presentación</button>
+        <button id="nav-simulador" onclick="showSection('simulador')">Horno Virtual</button>
+        <button id="nav-teoria" onclick="showSection('teoria')">Teoría y Aplicaciones</button>
+        <button id="nav-manual" onclick="showSection('manual')">Manual de Uso</button>
+    </nav>
+
+    <section id="presentacion" class="active">
+        <div class="hero-card">
+            <h1 style="font-size: 2.8em; color: var(--primary); margin-bottom: 5px;">Introducción a la Metalurgia</h1>
+            <h2 style="color: var(--accent); margin-top: 0; margin-bottom: 20px;">Módulo 02: Fusión y Refractariedad</h2>
+            <p style="color: #475569; font-size: 1.15em; max-width: 800px; margin: 0 auto 40px auto; line-height: 1.6;">
+                El calor es la herramienta principal del ingeniero metalúrgico. En este laboratorio interactivo explorarás cómo la energía térmica excita los átomos hasta romper sus enlaces, transformando metales sólidos en fluidos y finalmente en vapor incandescente.
+            </p>
+            <div>
+                <button class="btn-large" onclick="showSection('simulador')">Encender Horno</button>
+                <button class="btn-large" style="background: #334155;" onclick="showSection('teoria')">Estudiar Teoría</button>
+                <button class="btn-large" style="background: #64748b;" onclick="showSection('manual')">Ver Manual</button>
+            </div>
+        </div>
+    </section>
+
+    <section id="simulador">
+        <div class="sim-container">
+            
+            <div class="controls">
+                <div class="input-group">
+                    <label>1. Seleccionar Metal / Aleación</label>
+                    <select id="material" onchange="changeMaterial()">
+                        </select>
+                </div>
+
+                <div class="slider-container">
+                    <label style="color: var(--primary);">Termopar del Horno (°C)</label>
+                    <div class="temp-display" id="tempValue">20 °C</div>
+                    <input type="range" id="tempSlider" min="20" max="4000" value="20" step="1" oninput="updateTemperature()">
+                    
+                    <div style="margin-top: 20px;">
+                        <label>Estado Termodinámico</label>
+                        <div id="phaseBadge" class="phase-badge phase-solid">Estado Sólido</div>
+                    </div>
+                </div>
+
+                <div class="critical-points">
+                    <div>
+                        <strong>Punto de Fusión:</strong><br>
+                        <span id="meltPointText" class="cp-val" style="color: var(--primary);">0 °C</span>
+                    </div>
+                    <div>
+                        <strong>Punto de Ebullición:</strong><br>
+                        <span id="boilPointText" class="cp-val" style="color: var(--accent);">0 °C</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="vis-card" style="padding: 0;">
+                <div id="crucible3d-container">
+                    <div class="overlay-temp" id="overlayTemp">20 °C</div>
+                    <div class="interactive-hint">MUEVA EL RATÓN PARA CHAPOTEAR EL METAL LÍQUIDO</div>
+                </div>
+                <div style="padding: 15px; background: var(--surface);">
+                    <label>Cámara Térmica de Alta Definición</label>
+                    <p style="font-size: 0.85em; color: #64748b; margin: 5px 0 0 0;">Utilice el ratón para rotar la cámara y observar el interior. Note la inercia del fluido, la contención y la evaporación a temperaturas extremas.</p>
+                </div>
+            </div>
+
+        </div>
+    </section>
+
+    <section id="teoria">
+        <div class="theory-content">
+            <div class="theory-tabs">
+                <button id="tab-teo" onclick="switchTheoryTab('t-teo')" class="th-tab active-th">Teoría Fundamental</button>
+                <button id="tab-app" onclick="switchTheoryTab('t-app')" class="th-tab">Aplicaciones Industriales</button>
+            </div>
+
+            <div id="t-teo" class="th-content active-content">
+                <h2 style="color: var(--primary); margin-bottom: 25px;">Tratado Fundamental de Metalurgia Física y Procesos Térmicos</h2>
+                
+                <button class="acc-btn" onclick="toggleAccordion(this)">1. Fundamentos Termodinámicos de la Fusión y Ebullición Metálica <span class="icon">+</span></button>
+                <div class="acc-content">
+                    <p>La termodinámica de la fusión en los metales constituye el pilar sobre el cual se erige toda la ingeniería de fundición y conformado. A nivel macroscópico, el punto de fusión es la temperatura precisa a la cual las fases sólida y líquida de un material puro coexisten en equilibrio termodinámico a una presión constante (generalmente a 1 atmósfera). Sin embargo, el fenómeno es mucho más intrincado desde la perspectiva atomística y de la energía libre de Gibbs.</p>
+                    
+                    <div class="js-diagram-box" style="text-align: center;">
+                        <h4 style="color: var(--primary); margin-top: 0; text-align: left;">Animación Interactiva: Curva de Enfriamiento (Puro vs Aleación)</h4>
+                        <canvas id="coolingCurveCanvas" class="anim-canvas" width="800" height="350"></canvas>
+                        <button class="btn-large" style="margin-top: 15px; padding: 10px 20px; font-size: 0.9em;" onclick="playCoolingAnimation()">Reproducir Animación Analítica</button>
+                        <p class="js-caption" style="text-align: justify;">Gráfica renderizada en tiempo real mediante nuestro algoritmo de JavaScript. Observa la <strong>Meseta Térmica</strong> horizontal del Calor Latente que se forma en un metal puro (azul) al solidificar, versus la caída de pendiente o <strong>Zona Pastosa</strong> generada en las aleaciones (naranja) mientras transitan por la línea del liquidus al solidus.</p>
+                    </div>
+
+                    <p>La energía libre de Gibbs determina la estabilidad de una fase. Se define por la resta entre la entalpía y el producto de la temperatura absoluta por la entropía. A temperaturas inferiores al punto de fusión, la energía libre del sólido es menor que la del líquido, lo que hace que el estado sólido (red cristalina) sea termodinámicamente estable. A medida que se incrementa la temperatura, el término de entropía se vuelve dominante. Dado que un líquido posee inherentemente un grado de desorden mayor que un cristal rígido, la curva de energía libre del líquido desciende más abruptamente que la del sólido. La intersección de ambas curvas define matemáticamente el punto de fusión.</p>
+                    <p>Durante la transición en el punto de fusión interviene el <strong>Calor Latente de Fusión</strong>. Cuando el material alcanza su punto de fusión, la energía térmica inyectada por el horno ya no se traduce en un aumento de la temperatura observable, sino que se invierte exclusivamente en romper las fuerzas interatómicas de la estructura cristalina. Este proceso isotérmico explica por qué, en los metales puros, la curva de enfriamiento o calentamiento presenta una meseta horizontal exacta. Una vez que toda la fase sólida se ha desmoronado en un fluido desordenado, la temperatura vuelve a ascender de acuerdo con el calor específico del metal líquido.</p>
+                    <p>La ebullición sigue principios análogos, pero con requerimientos energéticos astronómicamente mayores. El <strong>Punto de Ebullición</strong> se alcanza cuando la presión de vapor del metal fundido iguala a la presión atmosférica circundante. La energía necesaria, el Calor Latente de Vaporización, es enorme porque implica no solo desordenar átomos vecinos, sino separarlos por completo venciendo la cohesión remanente del fluido metálico, dispersándolos como un gas incandescente. En la industria metalúrgica de elementos pesados, alcanzar este estado es inusual y a menudo destructivo para las infraestructuras convencionales.</p>
+                    <span class="bib-ref">Fuente: Adaptado de Askeland y Wright, "Ciencia e Ingeniería de Materiales" (7a Edición) y L.S. Darken, Thermodynamics and Physical Metallurgy.</span>
+                </div>
+
+                <button class="acc-btn" onclick="toggleAccordion(this)">2. Cristalografía, Defectos Reticulares y Ruptura de Enlaces <span class="icon">+</span></button>
+                <div class="acc-content">
+                    <p>Los metales en estado sólido no son masas continuas inmutables, sino arquitecturas ordenadas de iones positivos inmersos en una "nube" o "mar" de electrones deslocalizados. Esta estructura cristalina asume configuraciones geométricas específicas, siendo las más comunes la Cúbica Centrada en el Cuerpo, Cúbica Centrada en las Caras y Hexagonal Compacta. El comportamiento de estas estructuras bajo estrés térmico extremo dicta cómo y dónde comienza el proceso de fusión.</p>
+                    
+                    <div class="js-diagram-box">
+                        <h4 style="color: var(--primary); margin-top: 0;">Análisis Reticular y Criterio de Lindemann</h4>
+                        <table class="js-datatable">
+                            <tr><th>Tipo de Estructura</th><th>Empaquetamiento Atómico</th><th>Amplitud Crítica de Fusión (Lindemann)</th><th>Zonas de Vulnerabilidad</th></tr>
+                            <tr><td>BCC (Cúbica Centrada Cuerpo)</td><td>68%</td><td>~10 - 15% del radio interatómico</td><td>Límites de grano y dislocaciones</td></tr>
+                            <tr><td>FCC (Cúbica Centrada Caras)</td><td>74%</td><td>~10 - 15% del radio interatómico</td><td>Límites de grano e impurezas</td></tr>
+                            <tr><td>HCP (Hexagonal Compacta)</td><td>74%</td><td>~10 - 15% del radio interatómico</td><td>Bordes de grano y vacancias</td></tr>
+                        </table>
+                        <p class="js-caption">Esquema paramétrico creado a través de scripts JS de análisis cristalográfico, evidenciando los porcentajes de empaquetamiento y el colapso de las redes BCC, FCC y HCP ante la vibración térmica.</p>
+                    </div>
+
+                    <p>Cuando un metal es sometido a un incremento continuo de calor, la amplitud de la vibración atómica alrededor de sus nodos reticulares de equilibrio aumenta exponencialmente. Según el criterio de Lindemann, la red cristalina colapsa (se funde) cuando la amplitud de vibración térmica de los átomos alcanza una fracción crítica (aproximadamente del 10 al 15 por ciento) de la distancia interatómica. El choque entre esferas iónicas vibrantes debilita irreparablemente el solapamiento de los orbitales electrónicos que garantizaban la cohesión del metal.</p>
+                    <p>A altas temperaturas, el aumento dramático en la concentración de defectos puntuales facilita la movilidad atómica. En las aleaciones, este fenómeno es particularmente crítico debido a la segregación. Las impurezas o elementos de aleación con puntos de fusión más bajos tienden a acumularse en los límites de grano durante la solidificación previa. Si la aleación se calienta por descuido hasta el punto de fusión de esta micro-región segregada, se produce la <strong>licuación de límite de grano</strong>. En este estado, los granos sólidos del metal quedan rodeados por una película microscópica de líquido, destruyendo por completo la cohesión mecánica del material, un defecto catastrófico conocido en forja como quemado del acero.</p>
+                    <span class="bib-ref">Fuente: ASM Metals HandBook Volume 03 - Alloy Phase Diagrams y Askeland y Wright, "Ciencia e Ingeniería de Materiales".</span>
+                </div>
+
+                <button class="acc-btn" onclick="toggleAccordion(this)">3. Dinámica de la Solidificación, Nucleación y Segregación <span class="icon">+</span></button>
+                <div class="acc-content">
+                    <p>La inversa de la fusión, la solidificación, es un proceso fundamental en la metalurgia física que determina la microestructura y, por ende, las propiedades mecánicas finales de la pieza fundida. La solidificación no ocurre instantáneamente en todo el líquido al descender de la temperatura de fusión; es un proceso gobernado por dos mecanismos: la <strong>Nucleación</strong> y el <strong>Crecimiento</strong>.</p>
+                    
+                    <div class="js-diagram-box">
+                        <h4 style="color: var(--primary); margin-top: 0;">Modelo Cinético de Solidificación</h4>
+                        <table class="js-datatable">
+                            <tr><th>Mecanismo de Nucleación</th><th>Energía de Activación</th><th>Subenfriamiento Requerido</th><th>Estructura Resultante</th></tr>
+                            <tr><td>Homogénea (Pura)</td><td>Máxima (Alta barrera)</td><td>Muy alto (Cientos de grados)</td><td>Granos gruesos e irregulares</td></tr>
+                            <tr><td>Heterogénea (Con Inoculantes)</td><td>Baja (Superficies catalizadoras)</td><td>Bajo (Pocos grados)</td><td>Granos finos, equiaxiales (Dendritas)</td></tr>
+                        </table>
+                        <p class="js-caption">Tabla comparativa renderizada por el motor analítico de JavaScript. Demuestra cómo las paredes del molde y los inoculantes reducen drásticamente la energía necesaria para la solidificación.</p>
+                    </div>
+
+                    <p>La nucleación es la formación de los primeros embriones sólidos cristalinos diminutos dentro de la masa líquida fundida. Para que un embrión sobreviva y no sea disuelto nuevamente por la agitación térmica, debe alcanzar un <strong>radio crítico</strong>. El proceso requiere un subenfriamiento por debajo del punto de fusión teórico. En la fundición industrial, predomina la <strong>Nucleación Heterogénea</strong>, donde los embriones sólidos utilizan superficies preexistentes (como las paredes del molde, o partículas de escoria e inclusiones en el baño fundido) para reducir la energía de activación requerida para formarse. Sustancias conocidas como inoculantes se añaden intencionalmente al hierro líquido para fomentar una nucleación masiva y, por lo tanto, obtener un tamaño de grano fino y propiedades mecánicas superiores.</p>
+                    <p>Debido a que el enfriamiento industrial es rápido, los átomos no tienen tiempo para difundirse y homogeneizar el cristal en estado sólido. El resultado es una estructura dendrítica donde el centro es rico en el metal refractario y las franjas exteriores o límites de grano son ricos en el metal de bajo punto de fusión. Esta disparidad química localizada disminuye la resistencia a la corrosión y crea perfiles de dureza irregulares, requiriendo un tratamiento térmico prolongado posterior para forzar la difusión atómica e igualar la composición.</p>
+                    <span class="bib-ref">Fuente: ASM Metals HandBook Volume 15 - Casting y ASM Metals HandBook Volume 03 - Alloy Phase Diagrams.</span>
+                </div>
+
+                <button class="acc-btn" onclick="toggleAccordion(this)">4. Interacción Gas-Metal, Oxidación y Defectología por Inclusiones <span class="icon">+</span></button>
+                <div class="acc-content">
+                    <p>El metal fundido a altas temperaturas es un entorno químicamente hiperreactivo. La interacción de la superficie líquida brillante con la atmósfera circundante (oxígeno, nitrógeno, vapor de agua e hidrógeno) constituye uno de los mayores desafíos en la metalurgia extractiva y en las operaciones de colada, como se describe extensamente en los manuales de fundición de la ASM.</p>
+                    
+                    <div class="js-diagram-box">
+                        <h4 style="color: var(--primary); margin-top: 0;">Esquema de Defectología por Inclusiones</h4>
+                        <table class="js-datatable">
+                            <tr><th>Agente Contaminante</th><th>Origen Común</th><th>Defecto Generado (Enfriamiento)</th><th>Método de Mitigación</th></tr>
+                            <tr><td>Hidrógeno (H2)</td><td>Humedad en refractarios/chatarra</td><td>Sopladuras (Macroporosidad) / Fragilización</td><td>Desgasificación al vacío</td></tr>
+                            <tr><td>Oxígeno (O2)</td><td>Atmósfera durante colada</td><td>Inclusiones cerámicas (Óxidos / Escoria)</td><td>Adición de Aluminio/Silicio (Desoxidación)</td></tr>
+                            <tr><td>Nitrógeno (N2)</td><td>Aire atmosférico atrapado</td><td>Porosidad y nitruros frágiles</td><td>Fusión en arco o gas inerte</td></tr>
+                        </table>
+                        <p class="js-caption">Tabla de contingencia química generada mediante una herramienta de JavaScript para la predicción de defectos en colada y la mitigación de la reactividad gas-metal según la Ley de Sieverts.</p>
+                    </div>
+
+                    <p>Según la <strong>Ley de Sieverts</strong>, la solubilidad de un gas diatómico en un metal líquido es proporcional a la raíz cuadrada de la presión parcial del gas sobre la superficie fundida. A medida que la temperatura del baño metálico aumenta, su capacidad para disolver gases crece dramáticamente. Cuando el metal líquido se vierte en un molde y comienza a solidificar, ocurre una caída drástica en la solubilidad. El gas atrapado es expulsado violentamente de la solución sólida, intentando formar burbujas.</p>
+                    <p>Si estas burbujas no logran ascender y escapar antes de que el frente de solidificación las atrape, resultan en macroporosidades o <strong>sopladuras</strong>. El hidrógeno introducido por la humedad de los refractarios o por chatarra oxidada es una fuente letal de fragilización. Asimismo, el oxígeno atmosférico reacciona vorazmente con el metal fundido formando escorias (óxidos de aluminio, hierro y manganeso). Estas reacciones pueden provocar inclusiones, fragmentos cerámicos duros y frágiles que actúan como concentradores de tensión internos, induciendo fallas por fatiga prematura.</p>
+                    <span class="bib-ref">Fuente: ASM Metals HandBook Volume 15 - Casting y "Atlas de Defectos de Fundición".</span>
+                </div>
+
+                <button class="acc-btn" onclick="toggleAccordion(this)">5. Fenómenos Ópticos, Radiación de Cuerpo Negro y Emisividad Térmica <span class="icon">+</span></button>
+                <div class="acc-content">
+                    <p>La relación íntima entre la temperatura y el color emitido por un metal se rige por las leyes de la física cuántica, específicamente la <strong>Ley de Radiación de Planck</strong> y la <strong>Ley de desplazamiento de Wien</strong>. Cualquier objeto masivo con una temperatura superior al cero absoluto emite fotones debido a la agitación térmica de sus cargas eléctricas. A bajas temperaturas, esta emisión electromagnética es exclusivamente infrarroja y, por lo tanto, invisible al ojo humano.</p>
+                    
+                    <div class="js-diagram-box">
+                        <h4 style="color: var(--primary); margin-top: 0;">Espectrometría de Emisión Térmica</h4>
+                        <table class="js-datatable">
+                            <tr><th>Temperatura Aproximada</th><th>Emisión de Cuerpo Negro (Teórica)</th><th>Comportamiento: Acero / Hierro</th><th>Comportamiento: Aluminio Puro</th></tr>
+                            <tr><td>600 °C - 700 °C</td><td>Rojo oscuro</td><td>Rojo incipiente</td><td>Fundido, aspecto plateado (Baja Emisividad)</td></tr>
+                            <tr><td>900 °C - 1000 °C</td><td>Naranja brillante</td><td>Naranja / Forjable</td><td>Gasificándose / Fuego</td></tr>
+                            <tr><td>1300 °C - 1500 °C</td><td>Blanco cegador</td><td>Fusión (Líquido Blanco)</td><td>Totalmente evaporado</td></tr>
+                        </table>
+                        <p class="js-caption">Tabla renderizada vía el algoritmo de colorimetría JavaScript del simulador. Explica la discrepancia visual entre metales reales y la Ley de Planck debido al factor crítico de la Emisividad Térmica.</p>
+                    </div>
+
+                    <p>A medida que la temperatura de un metal supera aproximadamente los 500 °C a 600 °C, el pico del espectro de emisión se desplaza hacia longitudes de onda más cortas, invadiendo la zona roja del espectro visible. Este fenómeno se conoce como <strong>incandescencia</strong>. Conforme el horno continúa inyectando calor calcinante (hacia los 1000 °C), el metal emite una combinación más amplia de fotones, mezclando el rojo, verde y eventualmente el azul, produciendo percepciones visuales de naranja, amarillo vibrante y finalmente un <strong>blanco cegador</strong> a temperaturas que rozan los 1500 °C, como se observa típicamente en los altos hornos de acero o en filamentos de tungsteno.</p>
+                    <p>El caso del <strong>Aluminio</strong> y el Zinc ilustra el peligro de ignorar la emisividad. El aluminio puro posee un punto de fusión excepcionalmente bajo de 660 °C y una superficie especular con una emisividad ínfima. A su temperatura crítica de fusión, teóricamente debería emitir un rojo muy oscuro. Sin embargo, su altísima reflectividad ambiental domina cualquier brillo térmico incipiente. Como resultado, <strong>el aluminio funde reteniendo visualmente su color plateado metálico original sin enrojecer</strong>. Manipular o verter aluminio líquido requiere extrema precaución; un operario inexperto puede percibir un charco estático de plata inofensiva, cuando en realidad es un fluido ardiendo capaz de provocar ignición o explosión si entra en contacto con rastros de humedad.</p>
+                    <span class="bib-ref">Fuente: ASM Metals HandBook Volume 10 - Materials Characterization y principios ópticos de la termodinámica.</span>
+                </div>
+
+                <button class="acc-btn" onclick="toggleAccordion(this)">6. Defectología Metalúrgica inducida por Sobrecarga Térmica <span class="icon">+</span></button>
+                <div class="acc-content">
+                    <p>El abuso de la variable térmica no solo cambia el estado físico de los metales, sino que induce patologías estructurales destructivas e irreversibles analizadas extensamente en la ciencia de la fractografía y en la conformación de aceros. Superar las ventanas operativas térmicas estipuladas en los diagramas de fase conduce al <strong>Sobrecalentamiento</strong> y al <strong>Quemado</strong>.</p>
+                    
+                    <div class="js-diagram-box">
+                        <h4 style="color: var(--primary); margin-top: 0;">Clasificación de Patologías Térmicas</h4>
+                        <table class="js-datatable">
+                            <tr><th>Condición Patológica</th><th>Causa Principal</th><th>Impacto Microestructural</th><th>Reversibilidad</th></tr>
+                            <tr><td>Sobrecalentamiento</td><td>Exceso de temperatura (Austenita)</td><td>Crecimiento de grano desmesurado</td><td>Reversible (Normalizado)</td></tr>
+                            <tr><td>Quemado (Burning)</td><td>Alcanzar línea de solidus local</td><td>Fusión de límites de grano y oxidación interna</td><td>Irreversible (Chatarra)</td></tr>
+                            <tr><td>LME (Fragilidad Metal Líquido)</td><td>Contacto con Zinc/Plomo fundido</td><td>Penetración líquida intergranular / Fractura súbita</td><td>Irreversible (Prevenir contacto)</td></tr>
+                        </table>
+                        <p class="js-caption">Cuadro patológico tabulado mediante nuestro gestor de matrices en JavaScript, resumiendo los daños y la reversibilidad inducidos por sobrecarga calórica excesiva en la red cristalográfica.</p>
+                    </div>
+
+                    <p>El sobrecalentamiento ocurre cuando un acero u otra aleación se procesa mecánicamente a temperaturas excesivamente altas dentro del campo austenítico. Esto promueve un crecimiento de grano desmesurado (engrosamiento). Aunque el sobrecalentamiento deteriora la tenacidad, a menudo puede subsanarse mediante tratamientos térmicos de normalizado para refinar la estructura.</p>
+                    <p>Otro fenómeno térmico crítico a tratar es la <strong>Fragilidad por Metal Líquido</strong>. Este desastre patológico ocurre cuando una aleación sólida y resistente, bajo tensión mecánica, entra en contacto con un metal de bajo punto de fusión que ya se encuentra en estado líquido (como el estaño, plomo, cadmio o zinc). Los átomos del fluido mojan agresivamente los límites de grano del metal anfitrión y se difunden intergranularmente a velocidades asombrosas, actuando esencialmente como cuñas atómicas que separan la estructura desde adentro. Una pieza estructural de acero expuesta a zinc líquido puede fracturarse instantáneamente y sin previo aviso.</p>
+                    <span class="bib-ref">Fuente: ASM Metals HandBook Volume 12 - Fractography y ASM Metals HandBook Volume 14 - Forming and Forging.</span>
+                </div>
+
+                <button class="acc-btn" onclick="toggleAccordion(this)">7. Efectos Termofísicos Diferenciales en Aleaciones Ferrosas y No Ferrosas <span class="icon">+</span></button>
+                <div class="acc-content">
+                    <p>La forma en que el calor extremo manipula a las aleaciones industriales varía radicalmente según su base atómica, resultando en bifurcaciones dramáticas en el comportamiento termofísico entre las familias ferrosas (basadas en Hierro) y las no ferrosas (Cobre, Aluminio, Titanio).</p>
+                    
+                    <div class="js-diagram-box">
+                        <h4 style="color: var(--primary); margin-top: 0;">Mapa Termofísico Comparativo</h4>
+                        <table class="js-datatable">
+                            <tr><th>Familia de Aleación</th><th>Mecanismo de Transformación Principal</th><th>Fenómeno Crítico Post-Fusión</th><th>Conductividad y Electrones</th></tr>
+                            <tr><td>Ferrosos (Aceros / Fundiciones)</td><td>Fases Alotrópicas (BCC a FCC)</td><td>Precipitación de Grafito / Carburos</td><td>Media (Depende de red)</td></tr>
+                            <tr><td>No Ferrosos (Aleaciones Cu)</td><td>Solución Sólida / Precipitación</td><td>Distorsión de red (Coring dendrítico)</td><td>Alta (Nube electrónica libre)</td></tr>
+                        </table>
+                        <p class="js-caption">Esquema analítico extraído de los datos del diagrama Fe-C y aleaciones base cobre, proyectado mediante una herramienta de tabla dinámica en JavaScript para la comparación de familias metálicas.</p>
+                    </div>
+
+                    <p>En el espectro ferroso, las <strong>Fundiciones de Hierro</strong> ejemplifican cómo la cinética de enfriamiento post-fusión domina el producto. Si una aleación de hierro y carbono se enfría de manera relativamente lenta desde la cámara magmática, el carbono precipitará directamente en forma de hojuelas de grafito entrelazadas con la matriz metálica. Este grafito proporciona una conductividad térmica peculiar y una excepcional capacidad de amortiguación de vibraciones. Sin embargo, estas hojuelas actúan como concentradores de tensión. Añadiendo rastros de Magnesio justo antes del vertido, se forza térmicamente al carbono a crecer en nódulos esféricos perfectos, incrementando exponencialmente la ductilidad sin cambiar el punto de fusión base.</p>
+                    <p>Para los materiales no ferrosos, como las aleaciones de <strong>Cobre</strong>, la termofísica está inextricablemente ligada a la gestión de electrones y a la red conductiva. El cobre puro posee propiedades excepcionales de transmisión de calor y electricidad. Cuando se alea con metales refractarios o zinc para incrementar su límite elástico frente a la fatiga mecánica, se genera una perturbación en la matriz de dispersión electrónica. El ingeniero metalúrgico debe buscar el delicado balance mediante la termodinámica: calentamientos precisos para disolver impurezas seguidos de un templado para formar intermetálicos diminutos.</p>
+                    <span class="bib-ref">Fuente: ASM Metals HandBook Volume 01 - Properties and Selection Irons Steels y ASM Metals HandBook Volume 02 - Nonferrous Alloys.</span>
+                </div>
+
+                <button class="acc-btn" onclick="toggleAccordion(this)">8. Tratamientos Térmicos Post-Fusión y Control de Reestructuración <span class="icon">+</span></button>
+                <div class="acc-content">
+                    <p>La etapa de fusión y moldeo de un metal raramente representa el fin del periplo ingenieril. La morfología resultante recién colada está plagada de tensiones residuales térmicas masivas, segregaciones químicas y estructuras heterogéneas que devalúan severamente la integridad del metal. Para subsanar esto, el horno virtual es empleado repetidamente en operaciones precisas en estado sólido agrupadas bajo la disciplina de los <strong>Tratamientos Térmicos</strong>.</p>
+                    
+                    <div class="js-diagram-box">
+                        <h4 style="color: var(--primary); margin-top: 0;">Módulo de Tratamientos Térmicos Post-Colada</h4>
+                        <table class="js-datatable">
+                            <tr><th>Tratamiento Térmico</th><th>Rango de Operación</th><th>Objetivo Microestructural</th><th>Efecto Físico y Macroscópico</th></tr>
+                            <tr><td>Homogeneización</td><td>80% - 90% de T_fusión</td><td>Difusión atómica de solutos segregados</td><td>Eliminar "coring" dendrítico de la colada</td></tr>
+                            <tr><td>Recocido (Annealing)</td><td>Bajo o por encima de A_1</td><td>Aniquilación de dislocaciones</td><td>Máxima ductilidad / Eliminar tensiones</td></tr>
+                            <tr><td>Solubilización (Inoxidables)</td><td>~1050 °C + Temple</td><td>Disolver carburos de cromo en bordes</td><td>Evitar corrosión intergranular (Sensibilización)</td></tr>
+                        </table>
+                        <p class="js-caption">Matriz de procesamiento en estado sólido generada algorítmicamente mediante nuestro script de JavaScript, orientada a la planeación térmica metalúrgica y corrección de defectos estructurales.</p>
+                    </div>
+
+                    <p>El tratamiento cardinal posterior a la fundición en piezas críticas es la <strong>Homogeneización</strong>. Se emplea un calentamiento prolongado, sumergiendo la pieza a temperaturas cercanas al 80 por ciento de su punto de fusión durante lapsos de horas e incluso días. Al mantener el metal a esta elevada energía térmica en estado sólido, se habilita una altísima tasa de difusión en estado sólido. Los átomos de los aleantes segregados en los límites de grano adquieren la energía de activación suficiente para migrar al interior de los granos, nivelando la composición química del material.</p>
+                    <p>En el caso peculiar del acero inoxidable y algunas superaleaciones, una mala planificación térmica (enfriamiento muy lento) puede producir <strong>Sensibilización</strong>. A esas temperaturas, los átomos de cromo de la red se combinan masivamente con el carbono, precipitando carburos de cromo en los límites de grano. Esto roba a la matriz estructural el cromo necesario para formar su capa protectora, dejando los contornos de los cristales vulnerables a la corrosión intergranular catastrófica. La reversión precisa un calentamiento extremo para redisolver los carburos a la fuerza, seguido de un enfriamiento sumamente rápido (temple) para atrapar los átomos.</p>
+                    <span class="bib-ref">Fuente: Apraiz Barreiro, "Tratamientos Térmicos de los Aceros" (6a Edición) y Steels: Processing, Structure, and Performance (G. Krauss).</span>
+                </div>
+            </div>
+
+            <div id="t-app" class="th-content">
+                <h2 style="color: var(--primary); margin-bottom: 25px;">El Control del Calor en la Industria</h2>
+                
+                <button class="acc-btn" onclick="toggleAccordion(this)">Soldadura y Electrónica (Bajo Punto de Fusión) <span class="icon">+</span></button>
+                <div class="acc-content">
+                    <p>Materiales como el <strong>Estaño (232°C)</strong> y el <strong>Plomo (327°C)</strong> funden a temperaturas muy bajas en comparación con otros metales. Esto los hace ideales como materiales de aporte para la soldadura de circuitos impresos (PCB). Su rápida fusión permite unir contactos eléctricos utilizando un simple cautín, sin riesgo de derretir el plástico o quemar los delicados microchips adyacentes.</p>
+                    <div class="img-container">
+                        <img src="https://comohow.net/wp-content/uploads/2020/12/como-realizar-soldaduras-de-estano-1536x864.jpg" alt="Persona soldando con estaño">
+                        <p class="img-caption"><strong>Soldadura de Estaño:</strong> Persona realizando soldaduras de estaño en un circuito electrónico, aprovechando el bajo punto de fusión del metal para no comprometer los componentes.</p>
+                    </div>
+                </div>
+
+                <button class="acc-btn" onclick="toggleAccordion(this)">Fundición Industrial y Maquinaria Pesada <span class="icon">+</span></button>
+                <div class="acc-content">
+                    <p>Los pilares de la infraestructura moderna, como el <strong>Hierro (1538°C)</strong> y el <strong>Acero</strong>, requieren de colosales hornos de arco eléctrico o altos hornos para alcanzar su estado líquido. Una vez fundidos, estos metales pueden ser vertidos en moldes (colada continua o moldes de arena) para crear desde bloques de motor de toneladas de peso, hasta engranajes de alta resistencia y vigas estructurales.</p>
+                    <div class="img-container">
+                        <img src="https://www.volvotrucks.com.ar/es-ar/news/magazine-online/2014/mar/inside-volvo-where-engines-are-born/_jcr_content/root/responsivegrid/image_0.coreimg.jpeg/1529066857562/vtm1-14-inside-volvo-whereenginesareborn-1-1860x1050.jpeg" alt="Operario quitando escoria">
+                        <p class="img-caption"><strong>Fundición de Bloque de Motor:</strong> Operario quitando la escoria de una fundición antes de verter el metal líquido en el molde correspondiente para forjar un bloque de motor.</p>
+                    </div>
+                </div>
+
+                <button class="acc-btn" onclick="toggleAccordion(this)">Sector Aeroespacial (Metales Refractarios) <span class="icon">+</span></button>
+                <div class="acc-content">
+                    <p>En el extremo opuesto del espectro se encuentran los <strong>Metales Refractarios</strong>, como el <strong>Tungsteno (3422°C)</strong> y el <strong>Molibdeno (2623°C)</strong>. Estos elementos son la élite de la resistencia térmica. Se utilizan en la fabricación de toberas para motores de cohetes y escudos térmicos, zonas donde los gases de escape alcanzan temperaturas infernales que derretirían instantáneamente al acero común.</p>
+                    <div class="img-container">
+                        <img src="https://www.lifeder.com/wp-content/uploads/2019/07/bombilla-de-tungsteno.jpg" alt="Filamento de Tungsteno">
+                        <p class="img-caption"><strong>Filamento de Tungsteno:</strong> El tungsteno, por ser un metal altamente refractario, soporta altas temperaturas en el filamento de una bombilla logrando la incandescencia sin derretirse.</p>
+                    </div>
+                    <div class="img-container">
+                        <img src="https://imagenes.20minutos.es/files/image_1920_1080/uploads/imagenes/2024/07/05/la-nave-orion.jpeg" alt="Nave Orion">
+                        <p class="img-caption"><strong>Nave Orión:</strong> Vista externa de la nave Orión de la NASA, donde aleaciones de metales refractarios actúan como escudo térmico para soportar la fricción de la reentrada atmosférica.</p>
+                    </div>
+                </div>
+
+                <button class="acc-btn" onclick="toggleAccordion(this)">Manufactura Aditiva (Impresión 3D de Metales) <span class="icon">+</span></button>
+                <div class="acc-content">
+                    <p>La tecnología DMLS (Direct Metal Laser Sintering) ha revolucionado la ingeniería. Utiliza un láser de altísima potencia para apuntar y alcanzar instantáneamente el punto de fusión de camas de polvo metálico micrométrico. Al derretir y solidificar el metal capa por capa, es posible imprimir piezas de Titanio o Inconel con geometrías internas complejas que serían imposibles de fabricar con métodos de mecanizado tradicionales.</p>
+                    <div class="img-container">
+                        <img src="https://www.foro3d.com/articulo/impresion-3d-metales-futuro-fabricacion.webp" alt="Impresora 3D de metales">
+                        <p class="img-caption"><strong>Sinterizado Láser:</strong> Impresora 3D de metales en pleno funcionamiento, fundiendo polvo metálico con precisión milimétrica mediante un láser de alta potencia.</p>
+                    </div>
+                    <div class="img-container">
+                        <img src="https://www.3ds.com/assets/invest/2023-03/the-4-best-metal-materials-for-use-in-3d-printing-min.jpg" alt="Piezas de impresión 3D">
+                        <p class="img-caption"><strong>Piezas Impresas en 3D:</strong> Componentes metálicos fabricados mediante impresión 3D, logrando geometrías internas y estructuras orgánicas complejas imposibles con técnicas de mecanizado clásicas.</p>
+                    </div>
+                </div>
+
+                <button class="acc-btn" onclick="toggleAccordion(this)">Fusibles y Seguridad Industrial <span class="icon">+</span></button>
+                <div class="acc-content">
+                    <p>A veces, el objetivo del ingeniero es que el metal <em>sí</em> se derrita, y que lo haga a una temperatura matemáticamente exacta. Los tapones fusibles en calderas, válvulas de alivio de presión y los rociadores contra incendios utilizan aleaciones eutécticas especiales. Si ocurre un incendio o un pico de temperatura peligroso, el metal se funde inmediatamente abriendo el paso al agua o cortando un circuito.</p>
+                    <div class="img-container">
+                        <img src="https://i.pinimg.com/736x/1a/40/51/1a40515ff645f45e29558f8939865829.jpg" alt="Fusible de cobre">
+                        <p class="img-caption"><strong>Tapón Fusible:</strong> Interior de un fusible donde se observa una lámina de cobre calibrada y diseñada para fundirse y romperse al alcanzar un pico de temperatura, evitando incendios o daños mayores por cortocircuito.</p>
+                    </div>
+                </div>
+
+                <button class="acc-btn" onclick="toggleAccordion(this)">Orfebrería y Control de Aleaciones Preciosas <span class="icon">+</span></button>
+                <div class="acc-content">
+                    <p>El manejo preciso de la temperatura de fusión es un arte en la orfebrería. El <strong>Oro Puro (1064°C)</strong> y la <strong>Plata (961°C)</strong> deben fundirse con un control estricto de la llama o el crisol eléctrico. Un exceso de temperatura puede provocar la oxidación prematura de los metales de aleación, alterando el color, el brillo y la calidad final de la joya.</p>
+                    <div class="img-container">
+                        <img src="https://m.media-amazon.com/images/I/61MGVanFMHL._AC_SL1500_.jpg" alt="Crisol al rojo vivo">
+                        <p class="img-caption"><strong>Crisol de Joyería:</strong> Crisol cerámico al rojo vivo soportando las altas temperaturas necesarias para fundir metales preciosos sin degradarse, evidenciando un punto de fusión inmensamente mayor al del oro en su interior.</p>
+                    </div>
+                    <div class="img-container">
+                        <img src="https://3.bp.blogspot.com/-71jQoE0uLhw/Tx86sBtoqZI/AAAAAAAABOg/W63mbpHg79E/s1600/fund+oro+2.jpg" alt="Transición del oro">
+                        <p class="img-caption"><strong>Transición de Fase del Oro:</strong> Proceso de fundición del oro en el crisol, donde se puede observar el material transitando por todos sus estados hasta ser vertido para convertirse en una barra sólida.</p>
+                    </div>
+                    <div class="img-container">
+                        <img src="https://1.bp.blogspot.com/-oNiMWaG4sA4/Vs-LW7Q8fbI/AAAAAAAAKZY/86Ovy-RwFRw/s1600/FUNDIENDO%2BEL%2BORO.jpg" alt="Oro líquido con soplete">
+                        <p class="img-caption"><strong>Control Térmico con Soplete:</strong> Crisol apuntado directamente con un soplete industrial para mantener el oro en perfecto estado líquido tras la transición de la fase sólida, evitando su recristalización anticipada.</p>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <section id="manual">
+        <div class="theory-content">
+            <h1 style="margin-bottom: 30px;">Manual Operativo del Horno Virtual</h1>
+            <p style="color: #475569; font-size: 1.1em; margin-bottom: 40px;">Este simulador ha sido diseñado con un motor de física avanzada para replicar fielmente el comportamiento termodinámico y cinético de los metales, incluyendo fusión, incandescencia y ebullición.</p>
+            
+            <div class="manual-step">
+                <div class="step-num">1</div>
+                <div>
+                    <h3>Selección de la Carga Base</h3>
+                    <p>Utilice el menú desplegable en el panel izquierdo para seleccionar el material. La base de datos incluye <strong>26 materiales distintos</strong>, abarcando metales de muy bajo punto de fusión (Galio, Estaño), hasta elementos refractarios críticos (Tungsteno, Molibdeno).</p>
+                </div>
+            </div>
+            
+            <div class="manual-step">
+                <div class="step-num">2</div>
+                <div>
+                    <h3>Control del Termopar (Radiación de Cuerpo Negro)</h3>
+                    <p>El control deslizante inyecta energía térmica grado a grado. A medida que supere los <strong>400°C - 500°C</strong>, observará cómo se activa la "Radiación de Cuerpo Negro", interpolando el color natural del metal hacia un rojo incandescente, naranja, amarillo y blanco estelar a temperaturas extremas.</p>
+                </div>
+            </div>
+            
+            <div class="manual-step">
+                <div class="step-num">3</div>
+                <div>
+                    <h3>Análisis de la Zona de Transición (Calor Latente)</h3>
+                    <p>Al alcanzar el "Punto de Fusión", el sistema entra en una <strong>Zona de Transición de 50°C</strong>. Avance lentamente en este rango para observar cómo el sólido se encoge al consumirse, mientras el nivel volumétrico del líquido brillante se acumula en el fondo del crisol.</p>
+                </div>
+            </div>
+            
+            <div class="manual-step">
+                <div class="step-num">4</div>
+                <div>
+                    <h3>Interacción Termofísica (Chapoteo)</h3>
+                    <p>Con el metal fundido en el crisol, <strong>mueva el ratón sobre el visor negro</strong>. Esto inclinará físicamente las coordenadas del contenedor. Observará cómo la malla del líquido reacciona a la gravedad con inercia, creando un efecto de chapoteo realista pero contenido estrictamente dentro de la geometría del refractario.</p>
+                </div>
+            </div>
+
+            <div class="manual-step">
+                <div class="step-num">5</div>
+                <div>
+                    <h3>Ebullición y Gases Metálicos</h3>
+                    <p>Si la capacidad calorífica del horno lo permite, siga aumentando la temperatura hasta cruzar el <strong>Punto de Ebullición</strong>. En esta etapa crítica, el simulador generará un efecto de dispersión de partículas ascendentes (gas), demostrando cómo los enlaces líquidos se rompen por completo para formar vapor metálico.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <footer>
+        SimuMetalurgia © 2026 <br><br>
+        Desarrollo:<span> Andrés Felipe Caro Miranda & José Gabriel Franco Correa</span>  |  Asesoría: <span> Prof. Ana Emilse Coy Echeverria & Prof. Carlos Andrés Galán Pinilla.</span> <br><br> Universidad Industrial de Santander | UIS. 
+    </footer>
+
+    <script>
+        let is3DInitialized = false;
+
+        // NAVEGACIÓN
+        function showSection(id) {
+            document.querySelectorAll('section').forEach(s => s.classList.remove('active'));
+            document.querySelectorAll('nav button').forEach(b => b.classList.remove('active-nav'));
+            document.getElementById(id).classList.add('active');
+            document.getElementById('nav-' + id).classList.add('active-nav');
+            window.scrollTo({top: 0, behavior: 'smooth'});
+            
+            if(id === 'simulador') {
+                if(!is3DInitialized) { init3D(); is3DInitialized = true; } 
+                else { resize3D(); }
+            }
+        }
+
+        function switchTheoryTab(tabId) {
+            document.querySelectorAll('.th-content').forEach(c => c.classList.remove('active-content'));
+            document.querySelectorAll('.th-tab').forEach(b => b.classList.remove('active-th'));
+            document.getElementById(tabId).classList.add('active-content');
+            let btnId = (tabId === 't-teo') ? 'tab-teo' : 'tab-app';
+            document.getElementById(btnId).classList.add('active-th');
+        }
+
+        function toggleAccordion(btn) {
+            btn.classList.toggle("active-acc");
+            let content = btn.nextElementSibling;
+            content.classList.toggle("active-acc-content");
+        }
+
+        // ==========================================
+        // ANIMACIÓN 2D JS (CURVA DE ENFRIAMIENTO)
+        // ==========================================
+        let coolingProgress = 0;
+        let coolingAnimId = null;
+
+        function playCoolingAnimation() {
+            const canvas = document.getElementById('coolingCurveCanvas');
+            if(!canvas) return;
+            const ctx = canvas.getContext('2d');
+            coolingProgress = 0;
+            if(coolingAnimId) cancelAnimationFrame(coolingAnimId);
+            
+            function draw() {
+                ctx.clearRect(0,0, canvas.width, canvas.height);
+                
+                // Malla / Cuadrícula
+                ctx.strokeStyle = '#1e293b'; 
+                ctx.lineWidth = 1;
+                for(let i=0; i<8; i++) {
+                    ctx.beginPath(); ctx.moveTo(0, i*50); ctx.lineTo(800, i*50); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(i*100, 0); ctx.lineTo(i*100, 350); ctx.stroke();
+                }
+                ctx.fillStyle = '#64748b'; ctx.font = '14px Arial';
+                ctx.fillText("Temperatura (°C)", 10, 20);
+                ctx.fillText("Tiempo (s)", 700, 340);
+                
+                // Curva de Metal Puro (Línea Azul - con meseta)
+                ctx.beginPath();
+                ctx.strokeStyle = '#3b82f6';
+                ctx.lineWidth = 3;
+                for(let x=0; x<=coolingProgress; x++) {
+                    let y;
+                    if(x < 200) y = 50 + x*0.5; // Enfriamiento líquido
+                    else if(x < 450) y = 150; // Meseta (Calor latente)
+                    else y = 150 + (x-450)*0.6; // Enfriamiento sólido
+                    if(x===0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+                
+                // Curva de Aleación (Línea Naranja - sin meseta, zona pastosa)
+                ctx.beginPath();
+                ctx.strokeStyle = '#ea580c';
+                ctx.lineWidth = 3;
+                for(let x=0; x<=coolingProgress; x++) {
+                    let y;
+                    if(x < 150) y = 30 + x*0.6; // Enfriamiento líquido
+                    else if(x < 500) y = 120 + (x-150)*0.25; // Zona pastosa (cambio pendiente)
+                    else y = 207.5 + (x-500)*0.5; // Enfriamiento sólido
+                    if(x===0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+                
+                // Leyenda Dinámica
+                if (coolingProgress > 10) {
+                    ctx.fillStyle = '#3b82f6'; ctx.font = 'bold 14px Arial';
+                    ctx.fillText("Metal Puro (Meseta Térmica)", 480, 50);
+                    ctx.fillStyle = '#ea580c'; 
+                    ctx.fillText("Aleación (Zona Pastosa L+S)", 480, 80);
+                }
+                
+                coolingProgress += 4; // Velocidad de render
+                if(coolingProgress <= 800) {
+                    coolingAnimId = requestAnimationFrame(draw);
+                }
+            }
+            draw();
+        }
+
+        // BASE DE DATOS DE METALES
+        const METALS = [
+            { name: "Galio (Ga) - ¡Funde en la mano!", tMelt: 30, tBoil: 2400, baseColor: "#d1d5db", cambiaColor: false },
+            { name: "Sodio (Na)", tMelt: 98, tBoil: 883, baseColor: "#e2e8f0", cambiaColor: false },
+            { name: "Litio (Li)", tMelt: 180, tBoil: 1342, baseColor: "#d1d5db", cambiaColor: false },
+            { name: "Estaño (Sn)", tMelt: 232, tBoil: 2602, baseColor: "#e2e8f0", cambiaColor: false },
+            { name: "Plomo (Pb)", tMelt: 327, tBoil: 1749, baseColor: "#475569", cambiaColor: false },
+            { name: "Zinc (Zn)", tMelt: 420, tBoil: 907, baseColor: "#94a3b8", cambiaColor: false },
+            { name: "Magnesio (Mg)", tMelt: 650, tBoil: 1091, baseColor: "#cbd5e1", cambiaColor: false },
+            { name: "Aluminio Puro (Al)", tMelt: 660, tBoil: 2470, baseColor: "#f8fafc", cambiaColor: false },
+            { name: "Plata (Ag)", tMelt: 961, tBoil: 2162, baseColor: "#f1f5f9" },
+            { name: "Bronce (Cu-Sn)", tMelt: 950, tBoil: 2300, baseColor: "#b45309" },
+            { name: "Oro (Au)", tMelt: 1064, tBoil: 2970, baseColor: "#fbbf24" },
+            { name: "Cobre (Cu)", tMelt: 1085, tBoil: 2562, baseColor: "#ea580c" },
+            { name: "Uranio (U)", tMelt: 1132, tBoil: 4131, baseColor: "#334155" }, 
+            { name: "Manganeso (Mn)", tMelt: 1246, tBoil: 2061, baseColor: "#64748b" },
+            { name: "Níquel (Ni)", tMelt: 1455, tBoil: 2730, baseColor: "#cbd5e1" },
+            { name: "Cobalto (Co)", tMelt: 1495, tBoil: 2927, baseColor: "#94a3b8" },
+            { name: "Acero AISI 1020", tMelt: 1515, tBoil: 2750, baseColor: "#334155" },
+            { name: "Hierro Puro (Fe)", tMelt: 1538, tBoil: 2862, baseColor: "#475569" },
+            { name: "Titanio (Ti)", tMelt: 1668, tBoil: 3287, baseColor: "#64748b" },
+            { name: "Platino (Pt)", tMelt: 1768, tBoil: 3825, baseColor: "#f8fafc" },
+            { name: "Circonio (Zr)", tMelt: 1855, tBoil: 4409, baseColor: "#cbd5e1" }, 
+            { name: "Vanadio (V)", tMelt: 1910, tBoil: 3407, baseColor: "#94a3b8" },
+            { name: "Molibdeno (Mo)", tMelt: 2623, tBoil: 4639, baseColor: "#64748b" }, 
+            { name: "Tantalio (Ta)", tMelt: 3017, tBoil: 5458, baseColor: "#475569" }, 
+            { name: "Renio (Re)", tMelt: 3186, tBoil: 5596, baseColor: "#cbd5e1" }, 
+            { name: "Tungsteno (W)", tMelt: 3422, tBoil: 5555, baseColor: "#0f172a" } 
+        ];
+
+        const sel = document.getElementById('material');
+        METALS.forEach((m, idx) => {
+            const opt = document.createElement('option');
+            opt.value = idx; opt.innerText = m.name;
+            if(m.name.includes("Hierro")) opt.selected = true;
+            sel.appendChild(opt);
+        });
+
+        // ==========================================
+        // SISTEMA 3D Y FÍSICA MEJORADA
+        // ==========================================
+        let scene, camera, renderer, controls;
+        let crucibleGroup, crucibleMat, solidMesh, liquidMesh, pointLight;
+        let vaporParticles, vaporGeo; // Sistema de Ebullición
+        const particleCount = 250;
+        
+        let mouseX = 0; let mouseY = 0;
+        let targetRotX = 0; let targetRotZ = 0;
+
+        function init3D() {
+            const container = document.getElementById('crucible3d-container');
+            const w = container.clientWidth, h = container.clientHeight;
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color('#030712');
+
+            camera = new THREE.PerspectiveCamera(45, w/h, 0.1, 100);
+            camera.position.set(0, 6, 10);
+            camera.lookAt(0, 0, 0);
+
+            // Render HD
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(window.devicePixelRatio); 
+            renderer.setSize(w, h);
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.2;
+            container.appendChild(renderer.domElement);
+
+            const ambient = new THREE.AmbientLight(0xffffff, 0.4);
+            scene.add(ambient);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(5, 10, 5);
+            scene.add(dirLight);
+
+            pointLight = new THREE.PointLight(0xff0000, 0, 15);
+            pointLight.position.set(0, 1, 0);
+            scene.add(pointLight);
+
+            // CONTROLES ORBITALES
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableZoom = true; 
+            controls.enablePan = false;
+            controls.minPolarAngle = 0; 
+            controls.maxPolarAngle = Math.PI / 2; 
+
+            // GRUPO CRISOL
+            crucibleGroup = new THREE.Group();
+            scene.add(crucibleGroup);
+
+            // CRISOL GRUESO
+            const crucInnerGeo = new THREE.CylinderGeometry(2.4, 2.0, 3, 40, 1, true); 
+            const crucOuterGeo = new THREE.CylinderGeometry(2.7, 2.3, 3, 40, 1, true); 
+            const crucBaseGeo = new THREE.CylinderGeometry(2.3, 2.3, 0.4, 40); 
+            const crucTopGeo = new THREE.RingGeometry(2.4, 2.7, 40); 
+            
+            crucibleMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 1.0, side: THREE.DoubleSide });
+            
+            const wallsInner = new THREE.Mesh(crucInnerGeo, crucibleMat); wallsInner.position.y = 1.5;
+            const wallsOuter = new THREE.Mesh(crucOuterGeo, crucibleMat); wallsOuter.position.y = 1.5;
+            const bottom = new THREE.Mesh(crucBaseGeo, crucibleMat); bottom.position.y = 0.2;
+            const topEdge = new THREE.Mesh(crucTopGeo, crucibleMat); 
+            topEdge.rotation.x = -Math.PI/2; 
+            topEdge.position.y = 3.0;
+
+            crucibleGroup.add(wallsInner); 
+            crucibleGroup.add(wallsOuter); 
+            crucibleGroup.add(bottom); 
+            crucibleGroup.add(topEdge);
+
+            // LÍQUIDO PERFECTAMENTE CONTENIDO 
+            const liquidGeo = new THREE.CylinderGeometry(2.15, 1.95, 1.5, 40);
+            const liqMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.8, roughness: 0.2 });
+            liquidMesh = new THREE.Mesh(liquidGeo, liqMat);
+            liquidMesh.position.y = 1.15; 
+            liquidMesh.scale.y = 0.01; 
+            liquidMesh.visible = false; 
+            crucibleGroup.add(liquidMesh);
+
+            // SÓLIDO
+            const solidGeo = new THREE.BoxGeometry(1.4, 1.4, 1.4);
+            const metalMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.8, roughness: 0.2 });
+            solidMesh = new THREE.Mesh(solidGeo, metalMat);
+            solidMesh.position.y = 1.1; 
+            crucibleGroup.add(solidMesh);
+
+            // SISTEMA DE VAPOR (EBULLICIÓN)
+            const posArray = new Float32Array(particleCount * 3);
+            const velArray = new Float32Array(particleCount * 3);
+            for(let i=0; i<particleCount; i++) {
+                posArray[i*3] = (Math.random() - 0.5) * 3; // x
+                posArray[i*3+1] = 1.5 + Math.random() * 2; // y
+                posArray[i*3+2] = (Math.random() - 0.5) * 3; // z
+                
+                velArray[i*3] = (Math.random() - 0.5) * 0.02; // vx
+                velArray[i*3+1] = 0.03 + Math.random() * 0.04; // vy (Hacia arriba)
+                velArray[i*3+2] = (Math.random() - 0.5) * 0.02; // vz
+            }
+            vaporGeo = new THREE.BufferGeometry();
+            vaporGeo.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+            vaporGeo.setAttribute('velocity', new THREE.BufferAttribute(velArray, 3));
+            
+            const vaporMat = new THREE.PointsMaterial({
+                size: 0.18,
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.6,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            vaporParticles = new THREE.Points(vaporGeo, vaporMat);
+            vaporParticles.visible = false;
+            crucibleGroup.add(vaporParticles);
+
+            // EVENTOS DE RATÓN
+            container.addEventListener('mousemove', (e) => {
+                let rect = container.getBoundingClientRect();
+                mouseX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                mouseY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+            });
+            container.addEventListener('mouseleave', () => { mouseX = 0; mouseY = 0; });
+
+            changeMaterial();
+            animate3D();
+        }
+
+        function resize3D() {
+            if(!renderer) return;
+            const container = document.getElementById('crucible3d-container');
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+        }
+
+        function animate3D() {
+            requestAnimationFrame(animate3D);
+            controls.update();
+            
+            // INCLINACIÓN REACTIVA AL RATÓN
+            targetRotZ = -mouseX * 0.40; 
+            targetRotX = mouseY * 0.40;
+            
+            crucibleGroup.rotation.z += (targetRotZ - crucibleGroup.rotation.z) * 0.15;
+            crucibleGroup.rotation.x += (targetRotX - crucibleGroup.rotation.x) * 0.15;
+
+            // Inercia/Gravedad del Líquido
+            if(liquidMesh.visible) {
+                let targetLiqRotX = -crucibleGroup.rotation.x;
+                let targetLiqRotZ = -crucibleGroup.rotation.z;
+                
+                let volumeFactor = Math.min(1.0, liquidMesh.scale.y * 3.0); 
+                
+                liquidMesh.rotation.x += ((targetLiqRotX * volumeFactor) - liquidMesh.rotation.x) * 0.20;
+                liquidMesh.rotation.z += ((targetLiqRotZ * volumeFactor) - liquidMesh.rotation.z) * 0.20;
+
+                let currentH = 1.5 * liquidMesh.scale.y;
+                liquidMesh.position.y = 0.4 + (currentH / 2) + Math.sin(Date.now() * 0.01) * (0.03 * volumeFactor);
+            }
+
+            // Animación de Ebullición (Vapor)
+            if(vaporParticles.visible) {
+                const positions = vaporGeo.attributes.position.array;
+                const velocities = vaporGeo.attributes.velocity.array;
+                
+                // Si el líquido no está visible, el vapor debe salir directamente del fondo del crisol
+                let liquidBaseY = 0.4;
+                if(liquidMesh.visible) {
+                    liquidBaseY = liquidMesh.position.y + (1.5 * liquidMesh.scale.y) / 2;
+                }
+
+                for(let i=0; i<particleCount; i++) {
+                    positions[i*3] += velocities[i*3];
+                    positions[i*3+1] += velocities[i*3+1];
+                    positions[i*3+2] += velocities[i*3+2];
+                    
+                    // Si el vapor sube demasiado, se recicla
+                    if(positions[i*3+1] > 5.0) {
+                        positions[i*3] = (Math.random() - 0.5) * 3;
+                        positions[i*3+1] = liquidBaseY;
+                        positions[i*3+2] = (Math.random() - 0.5) * 3;
+                    }
+                }
+                vaporGeo.attributes.position.needsUpdate = true;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // ==========================================
+        // TERMODINÁMICA Y COLORES DE INCANDESCENCIA
+        // ==========================================
+        const COLOR_STOPS = [
+            { t: 0,    c: new THREE.Color(0x000000) },
+            { t: 400,  c: new THREE.Color(0x220000) },
+            { t: 600,  c: new THREE.Color(0xcc0000) },
+            { t: 900,  c: new THREE.Color(0xff4400) },
+            { t: 1200, c: new THREE.Color(0xffaa00) },
+            { t: 1600, c: new THREE.Color(0xffff44) },
+            { t: 2200, c: new THREE.Color(0xffffff) },
+            { t: 4000, c: new THREE.Color(0xddeeff) } 
+        ];
+
+        function getInterpolatedGlow(temp) {
+            if(temp <= COLOR_STOPS[0].t) return COLOR_STOPS[0].c;
+            if(temp >= COLOR_STOPS[COLOR_STOPS.length-1].t) return COLOR_STOPS[COLOR_STOPS.length-1].c;
+            for(let i=0; i<COLOR_STOPS.length-1; i++) {
+                if(temp >= COLOR_STOPS[i].t && temp <= COLOR_STOPS[i+1].t) {
+                    let factor = (temp - COLOR_STOPS[i].t) / (COLOR_STOPS[i+1].t - COLOR_STOPS[i].t);
+                    return COLOR_STOPS[i].c.clone().lerp(COLOR_STOPS[i+1].c, factor);
+                }
+            }
+            return new THREE.Color(0x000000);
+        }
+
+        function changeMaterial() {
+            const mat = METALS[document.getElementById('material').value];
+            document.getElementById('meltPointText').innerText = `${mat.tMelt} °C`;
+            
+            if(mat.tBoil > 4000) {
+                document.getElementById('boilPointText').innerText = `>${mat.tBoil} °C (Fuera de Rango)`;
+            } else {
+                document.getElementById('boilPointText').innerText = `${mat.tBoil} °C`;
+            }
+            
+            document.getElementById('tempSlider').value = 20;
+            updateTemperature();
+        }
+
+        function updateTemperature() {
+            const sliderVal = parseInt(document.getElementById('tempSlider').value);
+            const mat = METALS[document.getElementById('material').value];
+            
+            document.getElementById('tempValue').innerText = sliderVal + " °C";
+            document.getElementById('overlayTemp').innerText = sliderVal + " °C";
+
+            const badge = document.getElementById('phaseBadge');
+            
+            // ZONA DE TRANSICIÓN LENTA: 50 GRADOS
+            const meltStart = mat.tMelt;
+            const meltEnd = mat.tMelt + 50; 
+            const boilPoint = mat.tBoil;
+
+            // ESTADO SÓLIDO
+            if (sliderVal < meltStart) {
+                badge.innerText = "Estado Sólido";
+                badge.className = "phase-badge phase-solid";
+                if(is3DInitialized) {
+                    solidMesh.visible = true; liquidMesh.visible = false; vaporParticles.visible = false;
+                    solidMesh.scale.set(1, 1, 1); solidMesh.position.y = 1.1; 
+                }
+            } 
+            // ZONA DE FUSIÓN (TRANSICIÓN)
+            else if (sliderVal >= meltStart && sliderVal <= meltEnd) {
+                badge.innerText = "Fusión en Proceso";
+                badge.className = "phase-badge phase-transition";
+                if(is3DInitialized) {
+                    solidMesh.visible = true; liquidMesh.visible = true; vaporParticles.visible = false;
+                    
+                    let progress = (sliderVal - meltStart) / 50; 
+                    let currentSolidScale = 1 - progress;
+                    solidMesh.scale.set(currentSolidScale, currentSolidScale, currentSolidScale);
+                    solidMesh.position.y = 0.4 + ((1.4 * currentSolidScale) / 2);
+                    liquidMesh.scale.set(1, Math.max(0.001, progress), 1);
+                }
+            } 
+            // ESTADO LÍQUIDO PURO
+            else if (sliderVal > meltEnd && sliderVal < boilPoint) {
+                badge.innerText = "Estado Líquido";
+                badge.className = "phase-badge phase-liquid";
+                if(is3DInitialized) {
+                    solidMesh.visible = false; liquidMesh.visible = true; vaporParticles.visible = false;
+                    liquidMesh.scale.set(1, 1, 1);
+                }
+            }
+            // ESTADO GASEOSO (EBULLICIÓN CON EVAPORACIÓN RÁPIDA Y VACÍO FINAL)
+            else if (sliderVal >= boilPoint) {
+                let overBoil = sliderVal - boilPoint;
+                let boilProgress = overBoil / 150; 
+
+                if (boilProgress >= 1.0) {
+                    badge.innerText = "Evaporación Total (Vacío)";
+                    badge.className = "phase-badge phase-gas";
+                    if(is3DInitialized) {
+                        solidMesh.visible = false; 
+                        liquidMesh.visible = false; 
+                        vaporParticles.visible = false; // Ya no hay metal para evaporar
+                    }
+                } else {
+                    badge.innerText = "Ebullición (Gas)";
+                    badge.className = "phase-badge phase-gas";
+                    if(is3DInitialized) {
+                        solidMesh.visible = false; 
+                        liquidMesh.visible = true; 
+                        vaporParticles.visible = true; 
+                        liquidMesh.scale.set(1, Math.max(0.001, 1 - boilProgress), 1); 
+                    }
+                }
+            }
+
+            // COLOR, INCANDESCENCIA Y LUZ
+            if(is3DInitialized) {
+                const glowColor = getInterpolatedGlow(sliderVal);
+                let intensity = 0;
+                
+                // CORRECCIÓN: Los metales marcados con cambiaColor en false (Aluminio, Zinc, etc) 
+                // retrasan su umbral de incandescencia visible al rojo vivo.
+                let glowThreshold = (mat.cambiaColor === false) ? 1200 : 300;
+                
+                if(sliderVal > glowThreshold) { 
+                    intensity = Math.min(2.5, (sliderVal - glowThreshold) / 1000); 
+                }
+                
+                solidMesh.material.color.set(mat.baseColor);
+                solidMesh.material.emissive.copy(glowColor);
+                solidMesh.material.emissiveIntensity = intensity;
+                
+                liquidMesh.material.color.set(mat.baseColor);
+                liquidMesh.material.emissive.copy(glowColor);
+                liquidMesh.material.emissiveIntensity = intensity;
+                
+                // Color del vapor
+                if (sliderVal >= glowThreshold) {
+                    vaporParticles.material.color.copy(glowColor);
+                } else {
+                    // Mantener color del metal si ebulle pero no es incandescente (Ej. Sodio)
+                    vaporParticles.material.color.set(mat.baseColor);
+                }
+                
+                // Resplandor del Crisol
+                if(sliderVal > 800) {
+                    let crucGlow = Math.min(0.2, (sliderVal - 800) / 4000);
+                    crucibleMat.emissive.copy(glowColor);
+                    crucibleMat.emissiveIntensity = crucGlow;
+                } else {
+                    crucibleMat.emissiveIntensity = 0;
+                }
+
+                if (sliderVal >= glowThreshold) {
+                    pointLight.color.copy(glowColor);
+                    pointLight.intensity = intensity * 4; 
+                } else {
+                    pointLight.intensity = 0;
+                }
+            }
+        }
+    </script>
+</body>
+</html>
